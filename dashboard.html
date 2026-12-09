@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Windows login monitor</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#191919;--muted:#5e6875;--line:#e3e8ee;--grid:#edf0f3;
+--fail:#f47230;--ok:#257de0;--HIGH:#dc3c3d;--MEDIUM:#f18a59;--focus:#257de0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:28px 20px 56px}
+h1{font-size:24px;margin:0}h2{font-size:17px;margin:30px 0 10px}
+.sub{color:var(--muted);margin:2px 0 18px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;padding:6px 12px;font:inherit;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+select,label.chk{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 10px;font:inherit}
+label.chk{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tile b{display:block;font-size:30px;line-height:1.15;font-variant-numeric:tabular-nums}
+.tile span{color:var(--muted);font-size:13px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.legend{display:flex;gap:18px;font-size:13px;color:var(--muted);margin-bottom:6px}
+.key{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+#chart{position:relative}#chart svg{display:block;width:100%;height:auto}
+.axis{font-size:11px;fill:var(--muted)}
+#tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:8px;
+box-shadow:0 4px 14px rgba(0,0,0,.12);padding:8px 10px;font-size:13px;display:none;white-space:nowrap;z-index:2}
+#tip .row{display:flex;align-items:center;gap:6px}#tip .row i{width:12px;height:2px;display:inline-block}
+#tip strong{font-variant-numeric:tabular-nums}
+.alerts{display:grid;gap:10px}
+.alert{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--sev);border-radius:10px;padding:12px 16px}
+.alert.HIGH{--sev:var(--HIGH)}.alert.MEDIUM{--sev:var(--MEDIUM)}
+.alert h3{margin:0;font-size:15px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sev{font-size:12px;font-weight:700;letter-spacing:.03em;display:inline-flex;align-items:center;gap:5px}
+.sev::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--sev)}
+.meta{color:var(--muted);font-size:13px;margin:2px 0 6px}
+.alert p{margin:0 0 8px}
+.alert a{color:#1a5fb4}
+.alert button,.chip button{font:inherit;font-size:13px;border:1px solid var(--line);background:#f7f9fb;border-radius:6px;padding:3px 10px;cursor:pointer}
+.chip{display:inline-flex;gap:8px;align-items:center;background:#e8f1fd;border:1px solid #c6dbf7;border-radius:8px;padding:5px 10px;margin-bottom:10px;font-size:14px}
+.empty{color:var(--muted);padding:14px}
+.scroll{overflow-x:auto;border-radius:10px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#eef2f6;font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+tr:last-child td{border-bottom:0}td.t{white-space:nowrap;font-variant-numeric:tabular-nums}
+.res{display:inline-flex;align-items:center;gap:6px}.res::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--c)}
+.count{color:var(--muted);font-size:13px;margin-top:8px}
+footer{color:var(--muted);font-size:13px;margin-top:28px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Windows login monitor</h1>
+  <p class="sub" id="sub"></p>
+
+  <div class="filters" role="group" aria-label="Filters">
+    <div class="seg" id="range">
+      <button data-r="24h">Last 24 hours</button><button data-r="7d">Last 7 days</button><button data-r="all">Everything</button>
+    </div>
+    <select id="user" aria-label="Account"></select>
+    <label class="chk"><input type="checkbox" id="failonly"> Failed logins only</label>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Logins over time</h2>
+  <div class="panel">
+    <div class="legend"><span><i class="key" style="background:var(--fail)"></i>Failed</span><span><i class="key" style="background:var(--ok)"></i>Successful</span></div>
+    <div id="chart"><div id="tip"></div></div>
+    <p class="hint">Hover a bar for the numbers. Click one to list its events below.</p>
+  </div>
+
+  <h2>Alerts</h2>
+  <div class="alerts" id="alerts"></div>
+
+  <h2 id="events-h">Events</h2>
+  <div id="chip"></div>
+  <div class="scroll"><table><thead><tr><th>Time</th><th>Event</th><th>Account</th><th>Source</th><th>Logon type</th><th>Detail</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="count" id="count"></div>
+
+  <footer>Read-only: built from the Windows Security log. Alerts are leads to check, not proof of an attack.</footer>
+</main>
+<script>
+const D = /*DATA*/null;
+const HOUR = 3600e3;
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const svg = (tag, attrs) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+const fmt = d => d.toLocaleString(undefined, {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+const name = id => D.event_names[id] || String(id);
+
+D.events.forEach((e, i) => { e.i = i; e.t = new Date(e.time); });
+D.alerts.forEach(a => { a.s = new Date(a.start); a.e = new Date(a.end); });
+const now = new Date(D.now);
+const first = D.events.length ? D.events[0].t : now;
+const state = {range: "7d", user: "", failOnly: false, pick: null};
+
+$("#sub").textContent = `${D.source} · generated ${fmt(new Date(D.generated))}`;
+const users = [...new Set(D.events.map(e => e.user).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+$("#user").append(new Option("All accounts", ""), ...users.map(u => new Option(u, u)));
+
+function from() {
+  const start = state.range === "24h" ? now - 23 * HOUR : state.range === "7d" ? now - 167 * HOUR : +first;
+  return new Date(Math.floor(start / HOUR) * HOUR);  // whole hours, so bars line up with the clock
+}
+const userOk = e => !state.user || (e.user || "").toLowerCase() === state.user.toLowerCase();
+function inView() {
+  const f = from();
+  return D.events.filter(e => e.t >= f && userOk(e) && (!state.failOnly || e.id === 4625));
+}
+function alertsInView() {
+  const f = from();
+  return D.alerts.filter(a => a.e >= f && (!state.user || a.events.some(i => userOk(D.events[i]))));
+}
+
+function tiles(evs, als) {
+  const t = $("#tiles"); t.replaceChildren();
+  const add = (n, label) => { const d = el("div", "tile"); d.append(el("b", "", n), el("span", "", label)); t.append(d); };
+  add(evs.filter(e => e.id === 4625).length, "failed logins");
+  add(evs.filter(e => e.id === 4624).length, "successful logins");
+  add(als.filter(a => a.severity === "HIGH").length, "high alerts");
+  add(als.filter(a => a.severity === "MEDIUM").length, "medium alerts");
+  add(new Set(evs.map(e => e.user).filter(Boolean)).size, "accounts seen");
+}
+
+function chart(evs) {
+  const box = $("#chart"); box.querySelector("svg")?.remove();
+  const f = from(), span = now - f, size = span <= 48 * HOUR ? HOUR : 6 * HOUR;
+  const n = Math.floor(span / size) + 1;
+  const b = Array.from({length: n}, (_, k) => ({k, start: new Date(+f + k * size), fail: 0, ok: 0}));
+  for (const e of evs) {
+    const k = Math.min(n - 1, Math.floor((e.t - f) / size));
+    if (e.id === 4625) b[k].fail++; else if (e.id === 4624) b[k].ok++;
+  }
+  const W = 1000, H = 230, L = 40, R = 8, T = 10, B = 26, ph = H - T - B, bw = (W - L - R) / n;
+  const top = Math.max(4, ...b.map(x => x.fail + x.ok));
+  const step = Math.ceil(top / 4), max = step * 4, y = v => T + ph - v / max * ph;
+  const s = svg("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Failed and successful logins over time. The events table below lists the same data."});
+  for (let v = 0; v <= max; v += step) {
+    s.append(svg("line", {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "#c9d1da"}));
+    const lab = svg("text", {x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "axis"}); lab.textContent = v; s.append(lab);
+  }
+  const every = Math.ceil(n / 8);
+  b.forEach(x => {
+    const x0 = L + x.k * bw + 1, w = Math.max(1, bw - 2);
+    if (x.fail) s.append(svg("rect", {x: x0, y: y(x.fail), width: w, height: y(0) - y(x.fail), rx: Math.min(2, w / 2), fill: "var(--fail)"}));
+    if (x.ok) {
+      const base = x.fail ? y(x.fail) - 2 : y(0);  // 2px gap between stacked segments
+      const h = Math.max(1, base - (y(x.fail + x.ok)));
+      s.append(svg("rect", {x: x0, y: base - h, width: w, height: h, rx: Math.min(2, w / 2), fill: "var(--ok)"}));
+    }
+    if (x.k % every === 0) {
+      const lab = svg("text", {x: x0, y: H - 8, class: "axis"});
+      lab.textContent = size === HOUR ? x.start.toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"})
+                                      : x.start.toLocaleDateString(undefined, {weekday: "short", day: "numeric"});
+      s.append(lab);
+    }
+    const hit = svg("rect", {x: L + x.k * bw, y: T, width: bw, height: ph, fill: "transparent", tabindex: 0, style: "cursor:pointer"});
+    const label = `${fmt(x.start)} – ${new Date(+x.start + size).toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"})}`;
+    const show = ev => {
+      const tip = $("#tip"); tip.replaceChildren();
+      tip.append(el("div", "", label));
+      for (const [c, v, t] of [["var(--fail)", x.fail, "failed"], ["var(--ok)", x.ok, "successful"]]) {
+        const r = el("div", "row"), k = el("i"); k.style.background = c; r.append(k, el("strong", "", v), document.createTextNode(" " + t)); tip.append(r);
+      }
+      tip.style.display = "block";
+      const rect = box.getBoundingClientRect(), px = ev.clientX ? ev.clientX - rect.left : (x.k + .5) * bw * rect.width / W;
+      tip.style.left = Math.min(rect.width - tip.offsetWidth, Math.max(0, px + 12)) + "px"; tip.style.top = "8px";
+    };
+    hit.addEventListener("pointermove", show); hit.addEventListener("focus", show);
+    hit.addEventListener("pointerleave", () => $("#tip").style.display = "none"); hit.addEventListener("blur", () => $("#tip").style.display = "none");
+    const pick = () => { state.pick = {label, test: e => e.t >= x.start && e.t < new Date(+x.start + size)}; table(); $("#events-h").scrollIntoView({behavior: "smooth"}); };
+    hit.addEventListener("click", pick); hit.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    s.append(hit);
+  });
+  box.prepend(s);
+}
+
+function alerts(als) {
+  const box = $("#alerts"); box.replaceChildren();
+  if (!als.length) { box.append(el("div", "panel empty", "No alerts in this view.")); return; }
+  for (const a of als) {
+    const c = el("div", "alert " + a.severity), h = el("h3");
+    h.append(el("span", "sev", a.severity), el("span", "", a.title)); c.append(h);
+    const when = a.count > 1 ? `${fmt(a.s)} → ${fmt(a.e)}` : fmt(a.s);
+    c.append(el("div", "meta", `${when} · ${a.count} event${a.count > 1 ? "s" : ""}`));
+    c.append(el("p", "", a.why));
+    const m = el("p", "meta"), link = el("a", "", `${a.mitre} ${a.mitre_name}`);
+    link.href = "https://attack.mitre.org/techniques/" + a.mitre.replace(".", "/") + "/"; link.target = "_blank"; link.rel = "noopener";
+    m.append("MITRE ATT&CK: ", link); c.append(m);
+    const btn = el("button", "", "Show events");
+    btn.onclick = () => { const set = new Set(a.events); state.pick = {label: a.title, test: e => set.has(e.i), all: true}; table(); $("#events-h").scrollIntoView({behavior: "smooth"}); };
+    c.append(btn); box.append(c);
+  }
+}
+
+function table() {
+  const evs = state.pick?.all ? D.events.filter(state.pick.test) : inView().filter(e => !state.pick || state.pick.test(e));
+  const chip = $("#chip"); chip.replaceChildren();
+  if (state.pick) {
+    const c = el("div", "chip"); c.append(el("span", "", "Showing: " + state.pick.label));
+    const x = el("button", "", "Show all"); x.onclick = () => { state.pick = null; table(); }; c.append(x); chip.append(c);
+  }
+  const rows = $("#rows"); rows.replaceChildren();
+  const shown = evs.slice().reverse().slice(0, 500);
+  if (!shown.length) { const tr = el("tr"), td = el("td", "empty", "No events in this view."); td.colSpan = 6; tr.append(td); rows.append(tr); }
+  for (const e of shown) {
+    const tr = el("tr");
+    const ev = el("span", "res", name(e.id)); ev.style.setProperty("--c", e.id === 4625 ? "var(--fail)" : e.id === 4624 ? "var(--ok)" : "#8a94a0");
+    const detail = e.reason || (e.group ? `Group: ${e.group}` : "") + (e.by ? `${e.group ? " · " : ""}by ${e.by}` : "");
+    const cells = [el("td", "t", fmt(e.t)), el("td"), el("td", "", e.user || "-"), el("td", "", e.ip || "-"),
+                   el("td", "", e.logon_type ? D.logon_types[e.logon_type] : "-"), el("td", "", detail || "-")];
+    cells[1].append(ev); tr.append(...cells); rows.append(tr);
+  }
+  $("#count").textContent = evs.length > 500 ? `Showing the newest 500 of ${evs.length} events.` : `${evs.length} event${evs.length === 1 ? "" : "s"}.`;
+}
+
+function render() {
+  document.querySelectorAll("#range button").forEach(b => b.setAttribute("aria-pressed", b.dataset.r === state.range));
+  const evs = inView(), als = alertsInView();
+  tiles(evs, als); chart(evs); alerts(als); table();
+}
+$("#range").addEventListener("click", e => { if (e.target.dataset.r) { state.range = e.target.dataset.r; state.pick = null; render(); } });
+$("#user").addEventListener("change", e => { state.user = e.target.value; state.pick = null; render(); });
+$("#failonly").addEventListener("change", e => { state.failOnly = e.target.checked; state.pick = null; render(); });
+render();
+</script>
+</body>
+</html>

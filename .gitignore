@@ -1,0 +1,4 @@
+# Real log data from your PC: never commit
+reports/
+__pycache__/
+.claude/
