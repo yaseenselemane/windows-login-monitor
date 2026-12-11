@@ -1,5 +1,7 @@
 # windows-login-monitor
 
+[![tests](https://github.com/yaseenselemane/windows-login-monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/yaseenselemane/windows-login-monitor/actions/workflows/tests.yml)
+
 A small Python detection tool that reads the Windows Security event log and flags suspicious logins. It works like one rule pack in a SIEM. Each alert is mapped to its **MITRE ATT&CK** technique and explained in plain English. Everything is shown on an interactive dashboard that runs offline.
 
 ![Dashboard showing the sample attack](docs/dashboard.png)
